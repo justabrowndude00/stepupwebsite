@@ -8,7 +8,7 @@ module.exports = async function donations(req, res) {
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).end();
   }
-  const secret = process.env.STRIPE_SECRET_KEY;
+  const secret = process.env.STRIPE_SECRET_KEY?.trim();
   if (!secret) return res.status(503).json({error: 'Online donations are temporarily unavailable.'});
   const headers = {Authorization: 'Bearer ' + secret};
   try {
@@ -57,7 +57,19 @@ module.exports = async function donations(req, res) {
     else form.set('submit_type', 'donate');
     headers['Idempotency-Key'] = 'stepup-' + attempt;
     const reply = await fetch(endpoint, {method:'POST', headers, body:form, signal:AbortSignal.timeout(12000)});
-    if (!reply.ok) return res.status(502).json({error:'Checkout could not open. Please try again.'});
+    if (!reply.ok) {
+      const detail = await reply.json().catch(() => ({}));
+      const code = detail.error?.code;
+      const param = detail.error?.param;
+      console.error('Stripe Checkout request failed', {
+        status: reply.status, code, param, requestId: reply.headers.get('request-id')
+      });
+      const reason = reply.status === 401 ? 'stripe-auth'
+        : reply.status === 403 ? 'stripe-permission'
+        : code === 'resource_missing' ? 'stripe-resource'
+        : 'stripe-request';
+      return res.status(502).json({error:'Checkout is temporarily unavailable. Please email stepupcontact26@gmail.com.', reason});
+    }
     const session = await reply.json();
     if (!session.url) throw new Error('Missing checkout destination');
     return res.json({url:session.url});
