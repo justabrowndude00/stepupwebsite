@@ -55,8 +55,13 @@
     try {
       attempt ||= crypto.randomUUID();
       const response = await fetch('/api/donations', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({cents, frequency, attempt})});
-      if (!response.ok) throw new Error();
-      const {url} = await response.json();
+      const result = await response.json();
+      if (!response.ok) {
+        status.textContent = result.error || 'Checkout is temporarily unavailable.';
+        if (result.reason) status.textContent += ' Reference: ' + result.reason + '.';
+        return;
+      }
+      const {url} = result;
       if (new URL(url).origin !== 'https://checkout.stripe.com') throw new Error();
       location.assign(url);
     } catch {
