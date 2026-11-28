@@ -40,7 +40,6 @@ module.exports = async function donations(req, res) {
     const monthly = frequency === 'monthly';
     const form = new URLSearchParams({
       mode: monthly ? 'subscription' : 'payment',
-      'payment_method_types[]': 'card',
       'line_items[0][quantity]': '1',
       'line_items[0][price_data][currency]': 'cad',
       'line_items[0][price_data][unit_amount]': String(cents),
@@ -62,7 +61,10 @@ module.exports = async function donations(req, res) {
       const code = detail.error?.code;
       const param = detail.error?.param;
       console.error('Stripe Checkout request failed', {
-        status: reply.status, code, param, requestId: reply.headers.get('request-id')
+        status: reply.status, code, param, requestId: reply.headers.get('request-id'),
+        // Only log validation messages. Authentication errors can echo a key fragment.
+        message: reply.status === 400 && detail.error?.type === 'invalid_request_error'
+          ? detail.error.message?.slice(0, 900) : undefined
       });
       const reason = reply.status === 401 ? 'stripe-auth'
         : reply.status === 403 ? 'stripe-permission'
